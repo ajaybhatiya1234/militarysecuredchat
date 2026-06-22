@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CIPHER — End-to-End Encrypted Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg: #060a10;
+            --bg-card: #0c1220;
+            --bg-elevated: #111c30;
+            --border: #172038;
+            --text: #e2e8f0;
+            --text-muted: #546380;
+            --accent: #00ff88;
+            --accent-dim: #00b35f;
+            --accent-bg: rgba(0,255,136,0.07);
+            --danger: #ff3356;
+            --warning: #ffaa00;
+            --info: #00bbff;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Space Grotesk',sans-serif; background:var(--bg); color:var(--text); overflow:hidden; height:100vh; }
+        ::-webkit-scrollbar { width:5px; }
+        ::-webkit-scrollbar-track { background:transparent; }
+        ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+        ::-webkit-scrollbar-thumb:hover { background:var(--text-muted); }
+
+        #loginScreen {
+            position:relative; display:flex; align-items:center; justify-content:center;
+            height:100vh; overflow:hidden;
+        }
+        #bgCanvas { position:absolute; inset:0; z-index:0; }
+        .login-card {
+            position:relative; z-index:10; width:420px; max-width:92vw;
+            background:rgba(12,18,32,0.85); backdrop-filter:blur(24px);
+            border:1px solid var(--border); border-radius:20px; padding:40px 36px;
+            box-shadow: 0 0 80px rgba(0,255,136,0.04), 0 0 2px rgba(0,255,136,0.15);
+        }
+        .login-card h1 {
+            font-size:42px; font-weight:700; letter-spacing:6px; text-align:center;
+            background:linear-gradient(135deg,var(--accent),#00ddff);
+            -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+            margin-bottom:6px;
+        }
+        .login-card .tagline {
+            text-align:center; color:var(--text-muted); font-size:13px;
+            margin-bottom:32px; letter-spacing:0.5px;
+        }
+        .field-group { margin-bottom:18px; }
+        .field-group label {
+            display:block; font-size:11px; text-transform:uppercase;
+            letter-spacing:1.5px; color:var(--text-muted); margin-bottom:6px; font-weight:600;
+        }
+        .field-group input {
+            width:100%; padding:12px 14px; background:var(--bg);
+            border:1px solid var(--border); border-radius:10px; color:var(--text);
+            font-family:'Space Grotesk',sans-serif; font-size:15px; outline:none;
+            transition:border-color .2s, box-shadow .2s;
+        }
+        .field-group input:focus {
+            border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,255,136,0.1);
+        }
+        .strength-bar { height:3px; border-radius:2px; margin-top:6px; background:var(--border); overflow:hidden; }
+        .strength-fill { height:100%; border-radius:2px; transition:width .3s, background .3s; }
+        .btn-row { display:flex; gap:10px; margin-top:24px; }
+        .btn {
+            flex:1; padding:13px; border:none; border-radius:10px; font-family:'Space Grotesk',sans-serif;
+            font-size:14px; font-weight:600; cursor:pointer; transition:all .2s; letter-spacing:0.5px;
+        }
+        .btn-primary {
+            background:var(--accent); color:#060a10;
+        }
+        .btn-primary:hover { background:#33ffaa; box-shadow:0 0 20px rgba(0,255,136,0.25); }
+        .btn-secondary {
+            background:transparent; color:var(--accent); border:1px solid var(--accent-dim);
+        }
+        .btn-secondary:hover { background:var(--accent-bg); }
+        .security-badges {
+            display:flex; justify-content:center; gap:16px; margin-top:28px;
+        }
+        .security-badge {
+            font-size:10px; color:var(--text-muted); letter-spacing:0.5px;
+            display:flex; align-items:center; gap:5px;
+        }
+        .security-badge i { color:var(--accent); font-size:9px; }
+        .no-store-note {
+            text-align:center; margin-top:18px; font-size:10px; color:var(--text-muted);
+            letter-spacing:0.3px;
+        }
+
+        /* Chat Screen */
+        #chatScreen { display:none; height:100vh; }
+        #chatScreen.active { display:grid; grid-template-columns:260px 1fr 290px; }
+        @media(max-width:1100px) { #chatScreen.active { grid-template-columns:260px 1fr; } .security-panel { display:none !important; } }
+        @media(max-width:768px) { #chatScreen.active { grid-template-columns:1fr; } .sidebar { display:none !important; } }
+
+        .sidebar {
+            background:var(--bg-card); border-right:1px solid var(--border);
+            display:flex; flex-direction:column; padding:20px 16px; overflow-y:auto;
+        }
+        .room-status {
+            display:flex; align-items:center; gap:8px; margin-bottom:20px;
+            padding-bottom:16px; border-bottom:1px solid var(--border);
+        }
+        .room-status .lock-icon {
+            width:36px; height:36px; border-radius:10px;
+            background:var(--accent-bg); display:flex; align-items:center; justify-content:center;
+            color:var(--accent); font-size:16px;
+        }
+        .room-status .room-info h3 { font-size:14px; font-weight:600; }
+        .room-status .room-info span { font-size:11px; color:var(--text-muted); }
+        .verify-code-box {
+            background:var(--bg); border:1px solid var(--border); border-radius:10px;
+            padding:12px; margin-bottom:16px; text-align:center;
+        }
+        .verify-code-box .label { font-size:10px; text-transform:uppercase; letter-spacing:1.5px; color:var(--text-muted); margin-bottom:6px; }
+        .verify-code-box .code {
+            font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700;
+            letter-spacing:4px; color:var(--accent);
+        }
+        .participants-section { flex:1; }
+        .participants-section h4 {
+            font-size:10px; text-transform:uppercase; letter-spacing:1.5px;
+            color:var(--text-muted); margin-bottom:10px;
+        }
+        .participant-item {
+            display:flex; align-items:center; gap:10px; padding:8px 10px;
+            border-radius:8px; margin-bottom:4px; transition:background .15s;
+        }
+        .participant-item:hover { background:var(--bg-elevated); }
+        .participant-avatar {
+            width:32px; height:32px; border-radius:8px; display:flex;
+            align-items:center; justify-content:center; font-size:13px;
+            font-weight:700; color:#fff; flex-shrink:0;
+        }
+        .participant-name { font-size:13px; font-weight:500; }
+        .participant-verified { margin-left:auto; color:var(--accent); font-size:11px; }
+        .sidebar-actions { margin-top:auto; padding-top:16px; border-top:1px solid var(--border); }
+        .btn-leave {
+            width:100%; padding:10px; background:rgba(255,51,86,0.08);
+            border:1px solid rgba(255,51,86,0.2); border-radius:8px;
+            color:var(--danger); font-size:12px; font-weight:600; cursor:pointer;
+            transition:all .2s; font-family:'Space Grotesk',sans-serif;
+        }
+        .btn-leave:hover { background:rgba(255,51,86,0.15); }
+        .btn-panic {
+            width:100%; padding:10px; background:rgba(255,51,86,0.02);
+            border:1px solid transparent; border-radius:8px;
+            color:var(--danger); font-size:11px; font-weight:500; cursor:pointer;
+            margin-top:6px; font-family:'Space Grotesk',sans-serif; transition:all .2s; opacity:0.7;
+        }
+        .btn-panic:hover { opacity:1; background:rgba(255,51,86,0.08); }
+
+        /* Chat Area */
+        .chat-area { display:flex; flex-direction:column; position:relative; background:var(--bg); }
+        .chat-header {
+            padding:14px 20px; border-bottom:1px solid var(--border);
+            display:flex; align-items:center; gap:12px; background:var(--bg-card);
+        }
+        .chat-header .e2e-badge {
+            font-size:11px; color:var(--accent); background:var(--accent-bg);
+            padding:4px 10px; border-radius:20px; display:flex; align-items:center; gap:5px;
+        }
+        .chat-header .e2e-badge i { font-size:9px; }
+        .chat-header .room-title { font-size:15px; font-weight:600; }
+        .chat-header .msg-count { font-size:12px; color:var(--text-muted); margin-left:auto; }
+        .mobile-menu-btn {
+            display:none; background:none; border:none; color:var(--text); font-size:18px; cursor:pointer;
+        }
+        @media(max-width:768px) { .mobile-menu-btn { display:block; } }
+
+        .messages-area {
+            flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:6px;
+        }
+        .system-msg {
+            text-align:center; font-size:11px; color:var(--text-muted);
+            padding:8px 0; letter-spacing:0.3px;
+        }
+        .system-msg i { margin-right:4px; }
+        .chat-msg {
+            max-width:70%; padding:10px 14px; border-radius:14px;
+            font-size:14px; line-height:1.5; position:relative;
+            animation:msgIn .3s ease-out;
+        }
+        @keyframes msgIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+        .chat-msg.sent {
+            align-self:flex-end; background:var(--accent-dim); color:#060a10;
+            border-bottom-right-radius:4px;
+        }
+        .chat-msg.received {
+            align-self:flex-start; background:var(--bg-elevated); color:var(--text);
+            border-bottom-left-radius:4px;
+        }
+        .chat-msg .msg-sender {
+            font-size:11px; font-weight:600; margin-bottom:3px; opacity:0.7;
+        }
+        .chat-msg .msg-time {
+            font-size:10px; opacity:0.5; margin-top:4px; display:flex; align-items:center; gap:4px;
+        }
+        .chat-msg .e2e-lock { font-size:8px; }
+        .destruct-bar {
+            position:absolute; bottom:0; left:0; height:2px;
+            background:var(--danger); border-radius:0 0 14px 14px;
+            animation:countdown linear forwards;
+        }
+        @keyframes countdown { from{width:100%} to{width:0%} }
+        .msg-destroyed {
+            text-align:center; font-size:11px; color:var(--text-muted);
+            font-style:italic; padding:6px 0;
+        }
+
+        .typing-indicator {
+            padding:4px 20px; font-size:12px; color:var(--text-muted);
+            min-height:24px; display:flex; align-items:center; gap:6px;
+        }
+        .typing-dots span {
+            display:inline-block; width:5px; height:5px; border-radius:50%;
+            background:var(--text-muted); animation:typingBounce 1.2s infinite;
+        }
+        .typing-dots span:nth-child(2) { animation-delay:0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay:0.4s; }
+        @keyframes typingBounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-4px)} }
+
+        .input-area {
+            padding:14px 20px; border-top:1px solid var(--border);
+            background:var(--bg-card);
+        }
+        .input-row { display:flex; align-items:flex-end; gap:10px; }
+        .msg-input {
+            flex:1; padding:12px 16px; background:var(--bg);
+            border:1px solid var(--border); border-radius:12px;
+            color:var(--text); font-family:'Space Grotesk',sans-serif;
+            font-size:14px; outline:none; resize:none;
+            min-height:44px; max-height:120px; line-height:1.4;
+            transition:border-color .2s;
+        }
+        .msg-input:focus { border-color:var(--accent); }
+        .msg-input::placeholder { color:var(--text-muted); }
+        .input-actions { display:flex; flex-direction:column; gap:6px; }
+        .btn-send {
+            width:44px; height:44px; border-radius:12px;
+            background:var(--accent); border:none; color:#060a10;
+            font-size:16px; cursor:pointer; transition:all .2s;
+            display:flex; align-items:center; justify-content:center;
+        }
+        .btn-send:hover { background:#33ffaa; box-shadow:0 0 16px rgba(0,255,136,0.3); }
+        .btn-send:disabled { opacity:0.3; cursor:default; }
+        .destruct-toggle {
+            display:flex; align-items:center; gap:6px; font-size:10px;
+            color:var(--text-muted); cursor:pointer; user-select:none;
+        }
+        .destruct-toggle input { display:none; }
+        .destruct-toggle .toggle-track {
+            width:28px; height:14px; border-radius:7px;
+            background:var(--border); position:relative; transition:background .2s;
+        }
+        .destruct-toggle input:checked + .toggle-track { background:var(--danger); }
+        .destruct-toggle .toggle-thumb {
+            position:absolute; top:2px; left:2px; width:10px; height:10px;
+            border-radius:50%; background:#fff; transition:transform .2s;
+        }
+        .destruct-toggle input:checked + .toggle-track .toggle-thumb { transform:translateX(14px); }
+        .destruct-timer-select {
+            background:var(--bg); border:1px solid var(--border); color:var(--text);
+            padding:2px 6px; border-radius:6px; font-size:10px; font-family:'JetBrains Mono',monospace;
+            outline:none;
+        }
+
+        /* Security Panel */
+        .security-panel {
+            background:var(--bg-card); border-left:1px solid var(--border);
+            display:flex; flex-direction:column; padding:20px 16px; overflow-y:auto;
+        }
+        .security-panel h3 {
+            font-size:12px; text-transform:uppercase; letter-spacing:2px;
+            color:var(--text-muted); margin-bottom:16px; display:flex; align-items:center; gap:8px;
+        }
+        .security-panel h3 i { color:var(--accent); }
+        .sec-card {
+            background:var(--bg); border:1px solid var(--border); border-radius:10px;
+            padding:14px; margin-bottom:12px;
+        }
+        .sec-card .sec-label {
+            font-size:10px; text-transform:uppercase; letter-spacing:1px;
+            color:var(--text-muted); margin-bottom:6px;
+        }
+        .sec-card .sec-value {
+            font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent);
+            word-break:break-all;
+        }
+        .sec-card .sec-value.dim { color:var(--text-muted); font-size:11px; }
+        .audit-log { flex:1; overflow-y:auto; }
+        .audit-log h4 {
+            font-size:10px; text-transform:uppercase; letter-spacing:1.5px;
+            color:var(--text-muted); margin-bottom:10px; margin-top:8px;
+        }
+        .audit-entry {
+            font-size:11px; padding:6px 0; border-bottom:1px solid rgba(23,32,56,0.5);
+            display:flex; align-items:flex-start; gap:8px;
+        }
+        .audit-entry i { margin-top:2px; font-size:9px; }
+        .audit-entry .audit-time { color:var(--text-muted); font-family:'JetBrains Mono',monospace; font-size:9px; }
+        .audit-entry.success i { color:var(--accent); }
+        .audit-entry.warning i { color:var(--warning); }
+        .audit-entry.error i { color:var(--danger); }
+        .audit-entry.info i { color:var(--info); }
+
+        /* Toast */
+        #toastContainer {
+            position:fixed; top:20px; right:20px; z-index:9999;
+            display:flex; flex-direction:column; gap:8px;
+        }
+        .toast {
+            padding:12px 18px; border-radius:10px; font-size:13px;
+            display:flex; align-items:center; gap:10px; transform:translateX(120%);
+            transition:transform .3s ease; backdrop-filter:blur(12px);
+            border:1px solid var(--border); max-width:340px;
+        }
+        .toast.show { transform:translateX(0); }
+        .toast-success { background:rgba(0,255,136,0.1); color:var(--accent); }
+        .toast-error { background:rgba(255,51,86,0.1); color:var(--danger); }
+        .toast-warning { background:rgba(255,170,0,0.1); color:var(--warning); }
+        .toast-info { background:rgba(0,187,255,0.1); color:var(--info); }
+
+        .hidden { display:none !important; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen">
+        <canvas id="bgCanvas"></canvas>
+        <div class="login-card">
+            <h1>CIPHER</h1>
+            <p class="tagline">Military-Grade End-to-End Encrypted Chat</p>
+            <div class="field-group">
+                <label>Username</label>
+                <input type="text" id="usernameInput" placeholder="Enter your identity" autocomplete="off" maxlength="24">
+            </div>
+            <div class="field-group">
+                <label>Room Name</label>
+                <input type="text" id="roomInput" placeholder="Create or join a room" autocomplete="off" maxlength="32">
+            </div>
+            <div class="field-group">
+                <label>Room Password</label>
+                <input type="password" id="passwordInput" placeholder="Shared secret for this room" autocomplete="off" maxlength="64">
+                <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-primary" id="createBtn"><i class="fas fa-shield-halved"></i>&ensp;Create Room</button>
+                <button class="btn btn-secondary" id="joinBtn"><i class="fas fa-right-to-bracket"></i>&ensp;Join Room</button>
+            </div>
+            <div class="security-badges">
+                <span class="security-badge"><i class="fas fa-check"></i> AES-256-GCM</span>
+                <span class="security-badge"><i class="fas fa-check"></i> PBKDF2</span>
+                <span class="security-badge"><i class="fas fa-check"></i> Zero-Knowledge</span>
+            </div>
+            <p class="no-store-note">No data stored. No server. No compromise. Open two tabs to chat.</p>
+        </div>
+    </div>
+
+    <!-- Chat Screen -->
+    <div id="chatScreen">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="room-status">
+                <div class="lock-icon"><i class="fas fa-lock"></i></div>
+                <div class="room-info">
+                    <h3 id="sidebarRoomName">—</h3>
+                    <span id="sidebarSessionInfo">Encrypted session</span>
+                </div>
+            </div>
+            <div class="verify-code-box">
+                <div class="label">Room Verification Code</div>
+                <div class="code" id="verifyCode">——</div>
+            </div>
+            <div class="participants-section">
+                <h4>Participants (<span id="participantCount">1</span>)</h4>
+                <div id="participantList"></div>
+            </div>
+            <div class="sidebar-actions">
+                <button class="btn-leave" id="leaveBtn"><i class="fas fa-arrow-right-from-bracket"></i>&ensp;Leave Room</button>
+                <button class="btn-panic" id="panicBtn"><i class="fas fa-skull-crossbones"></i>&ensp;Panic Button — Wipe Everything</button>
+            </div>
+        </aside>
+
+        <!-- Chat Area -->
+        <main class="chat-area">
+            <div class="chat-header">
+                <button class="mobile-menu-btn" id="mobileMenuBtn"><i class="fas fa-bars"></i></button>
+                <span class="room-title" id="chatRoomName">—</span>
+                <span class="e2e-badge"><i class="fas fa-lock"></i> End-to-End Encrypted</span>
+                <span class="msg-count" id="msgCount">0 messages</span>
+            </div>
+            <div class="messages-area" id="messagesArea"></div>
+            <div class="typing-indicator" id="typingIndicator"></div>
+            <div class="input-area">
+                <div class="destruct-toggle" id="destructToggle">
+                    <label>
+                        <input type="checkbox" id="autoDestructCheck">
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </label>
+                    <span>Auto-Destruct</span>
+                    <select class="destruct-timer-select" id="destructTimer">
+                        <option value="10">10s</option>
+                        <option value="30" selected>30s</option>
+                        <option value="60">60s</option>
+                        <option value="120">2m</option>
+                    </select>
+                </div>
+                <div class="input-row" style="margin-top:8px;">
+                    <textarea class="msg-input" id="msgInput" placeholder="Type an encrypted message..." rows="1"></textarea>
+                    <div class="input-actions">
+                        <button class="btn-send" id="sendBtn" disabled><i class="fas fa-paper-plane"></i></button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Security Panel -->
+        <aside class="security-panel">
+            <h3><i class="fas fa-shield-halved"></i> Security Dashboard</h3>
+            <div class="sec-card">
+                <div class="sec-label">Encryption Cipher</div>
+                <div class="sec-value">AES-256-GCM</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Key Derivation</div>
+                <div class="sec-value">PBKDF2-SHA256 (100K iter.)</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Room Key Fingerprint</div>
+                <div class="sec-value" id="keyFingerprint" style="font-size:11px;">—</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Session Started</div>
+                <div class="sec-value dim" id="sessionStart">—</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Messages Encrypted</div>
+                <div class="sec-value" id="encryptedCount">0</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Data Stored Locally</div>
+                <div class="sec-value" style="color:var(--accent)">None — Memory Only</div>
+            </div>
+            <div class="audit-log">
+                <h4><i class="fas fa-scroll"></i> Audit Log</h4>
+                <div id="auditLog"></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Toasts -->
+    <div id="toastContainer"></div>
+
+    <script>
+    /* ============================================
+       CIPHER — E2E Encrypted Chat
+       All cryptography via Web Crypto API
+       Communication via BroadcastChannel
+       Zero data persistence
+    ============================================ */
+
+    // === STATE ===
+    const state = {
+        userId: crypto.randomUUID(),
+        username: null,
+        roomId: null,
+        roomKey: null,        // AES-256 CryptoKey
+        fingerprint: null,
+        verifyCode: null,
+        users: new Map(),     // userId -> { username, verified, joinedAt }
+        messages: [],
+        channel: null,
+        sessionStart: null,
+        autoDestruct: false,
+        destructTimer: 30,
+        encryptedCount: 0,
+        typingTimers: new Map(),
+        particleAnimId: null
+    };
+
+    // === DOM REFS ===
+    const $ = id => document.getElementById(id);
+    const loginScreen = $('loginScreen');
+    const chatScreen = $('chatScreen');
+    const messagesArea = $('messagesArea');
+    const msgInput = $('msgInput');
+    const sendBtn = $('sendBtn');
+    const participantList = $('participantList');
+    const typingIndicator = $('typingIndicator');
+    const auditLog = $('auditLog');
+
+    // === CRYPTO UTILITIES ===
+    function arrayBufferToBase64(buf) {
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        bytes.forEach(b => binary += String.fromCharCode(b));
+        return btoa(binary);
+    }
+
+    function base64ToArrayBuffer(b64) {
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes.buffer;
+    }
+
+    // Derive AES-256 key from password + roomId using PBKDF2
+    async function deriveKey(password, roomId) {
+        const salt = new TextEncoder().encode('CIPHER-E2EE-' + roomId + '-v1');
+        const keyMaterial = await crypto.subtle.importKey(
+            'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']
+        );
+        return crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+            keyMaterial,
+            { name: 'AES-GCM', length: 256 },
+            true, // extractable for fingerprinting
+            ['encrypt', 'decrypt']
+        );
+    }
+
+    // Encrypt plaintext with AES-256-GCM, returns base64 ciphertext + iv
+    async function encrypt(plaintext, key) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encoded = new TextEncoder().encode(plaintext);
+        const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+        return {
+            ciphertext: arrayBufferToBase64(ciphertext),
+            iv: arrayBufferToBase64(iv)
+        };
+    }
+
+    // Decrypt AES-256-GCM ciphertext
+    async function decrypt(ciphertextB64, ivB64, key) {
+        const ciphertext = base64ToArrayBuffer(ciphertextB64);
+        const iv = base64ToArrayBuffer(ivB64);
+        const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+        return new TextDecoder().decode(decrypted);
+    }
+
+    // SHA-256 fingerprint of the key
+    async function getKeyFingerprint(key) {
+        const raw = await crypto.subtle.exportKey('raw', key);
+        const hash = await crypto.subtle.digest('SHA-256', raw);
+        const bytes = new Uint8Array(hash);
+        return Array.from(bytes.slice(0, 8)).map(b => b.toString(16).padStart(2, '0')).join(':');
+    }
+
+    // 6-char verification code derived from password + roomId
+    async function getVerificationCode(password, roomId) {
+        const salt = new TextEncoder().encode('CIPHER-VERIFY-' + roomId + '-v1');
+        const keyMaterial = await crypto.subtle.importKey(
+            'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']
+        );
+        const bits = await crypto.subtle.deriveBits(
+            { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, keyMaterial, 24
+        );
+        const bytes = new Uint8Array(bits);
+        return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase().slice(0, 6);
+    }
+
+    // === PASSWORD STRENGTH ===
+    function getStrength(pw) {
+        let s = 0;
+        if (pw.length >= 6) s++;
+        if (pw.length >= 10) s++;
+        if (pw.length >= 14) s++;
+        if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+        if (/\d/.test(pw)) s++;
+        if (/[^a-zA-Z0-9]/.test(pw)) s++;
+        return Math.min(s, 6);
+    }
+
+    // === AVATAR COLOR ===
+    function avatarColor(name) {
+        let h = 0;
+        for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+        return `hsl(${Math.abs(h) % 360}, 65%, 45%)`;
+    }
+
+    // === TOAST ===
+    function showToast(message, type = 'info') {
+        const icons = { success:'check-circle', error:'circle-exclamation', warning:'triangle-exclamation', info:'circle-info' };
+        const t = document.createElement('div');
+        t.className = `toast toast-${type}`;
+        t.innerHTML = `<i class="fas fa-${icons[type] || icons.info}"></i><span>${message}</span>`;
+        $('toastContainer').appendChild(t);
+        requestAnimationFrame(() => t.classList.add('show'));
+        setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
+    }
+
+    // === AUDIT LOG ===
+    function addAudit(text, type = 'info') {
+        const icons = { success:'check', warning:'exclamation', error:'times', info:'info' };
+        const now = new Date().toLocaleTimeString('en-US', { hour12:false });
+        const entry = document.createElement('div');
+        entry.className = `audit-entry ${type}`;
+        entry.innerHTML = `<i class="fas fa-${icons[type]}"></i><div><div>${text}</div><div class="audit-time">${now}</div></div>`;
+        auditLog.prepend(entry);
+    }
+
+    // === UI UPDATES ===
+    function showScreen(name) {
+        loginScreen.style.display = name === 'login' ? 'flex' : 'none';
+        if (name === 'chat') {
+            chatScreen.classList.add('active');
+        } else {
+            chatScreen.classList.remove('active');
+        }
+    }
+
+    function updateParticipants() {
+        participantList.innerHTML = '';
+        const count = state.users.size + 1; // +1 for self
+        $('participantCount').textContent = count;
+
+        // Self
+        const selfDiv = document.createElement('div');
+        selfDiv.className = 'participant-item';
+        selfDiv.innerHTML = `
+            <div class="participant-avatar" style="background:${avatarColor(state.username)}">${state.username[0].toUpperCase()}</div>
+            <span class="participant-name">${state.username} (you)</span>
+            <span class="participant-verified"><i class="fas fa-check-circle"></i></span>`;
+        participantList.appendChild(selfDiv);
+
+        // Others
+        state.users.forEach((u, uid) => {
+            const d = document.createElement('div');
+            d.className = 'participant-item';
+            d.innerHTML = `
+                <div class="participant-avatar" style="background:${avatarColor(u.username)}">${u.username[0].toUpperCase()}</div>
+                <span class="participant-name">${u.username}</span>
+                ${u.verified ? '<span class="participant-verified"><i class="fas fa-check-circle"></i></span>' : ''}`;
+            participantList.appendChild(d);
+        });
+    }
+
+    function addSystemMsg(text, icon = 'circle-info') {
+        const d = document.createElement('div');
+        d.className = 'system-msg';
+        d.innerHTML = `<i class="fas fa-${icon}"></i> ${text}`;
+        messagesArea.appendChild(d);
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+    }
+
+    function addChatMsg(data) {
+        // data: { messageId, userId, username, text, timestamp, autoDestruct, destructTimer, sent }
+        const isSent = data.userId === state.userId;
+        const d = document.createElement('div');
+        d.className = `chat-msg ${isSent ? 'sent' : 'received'}`;
+        d.id = `msg-${data.messageId}`;
+        d.innerHTML = `
+            ${!isSent ? `<div class="msg-sender">${data.username}</div>` : ''}
+            <div class="msg-text">${data.text}</div>
+            <div class="msg-time">
+                <span>${new Date(data.timestamp).toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' })}</span>
+                <i class="fas fa-lock e2e-lock"></i>
+            </div>`;
+
+        if (data.autoDestruct && data.destructTimer) {
+            const bar = document.createElement('div');
+            bar.className = 'destruct-bar';
+            bar.style.animationDuration = data.destructTimer + 's';
+            d.appendChild(bar);
+            setTimeout(() => destroyMessage(data.messageId), data.destructTimer * 1000);
+        }
+
+        messagesArea.appendChild(d);
+
+        // Scramble reveal effect for received messages
+        if (!isSent && data.text.length <= 150) {
+            scrambleReveal(d.querySelector('.msg-text'), data.text);
+        }
+
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+        state.encryptedCount++;
+        $('encryptedCount').textContent = state.encryptedCount;
+        updateMsgCount();
+    }
+
+    async function scrambleReveal(el, realText) {
+        const chars = '█▓▒░01';
+        const steps = 6;
+        const stepMs = 50;
+        for (let i = 0; i < steps; i++) {
+            const progress = (i + 1) / steps;
+            const revealedCount = Math.floor(progress * realText.length);
+            let display = realText.substring(0, revealedCount);
+            for (let j = revealedCount; j < realText.length; j++) {
+                display += chars[Math.floor(Math.random() * chars.length)];
+            }
+            el.textContent = display;
+            el.style.color = 'var(--accent)';
+            await new Promise(r => setTimeout(r, stepMs));
+        }
+        el.textContent = realText;
+        el.style.color = '';
+    }
+
+    function destroyMessage(messageId) {
+        const el = document.getElementById(`msg-${messageId}`);
+        if (el) {
+            el.style.transition = 'opacity .4s, transform .4s';
+            el.style.opacity = '0';
+            el.style.transform = 'scale(0.9)';
+            setTimeout(() => {
+                const destroyed = document.createElement('div');
+                destroyed.className = 'msg-destroyed';
+                destroyed.innerHTML = '<i class="fas fa-fire"></i> Message auto-destroyed';
+                el.replaceWith(destroyed);
+            }, 400);
+        }
+        addAudit('Message auto-destroyed', 'warning');
+        // Broadcast destruction
+        if (state.channel) {
+            state.channel.postMessage({ type: 'destroy', userId: state.userId, messageId, timestamp: Date.now() });
+        }
+    }
+
+    function updateMsgCount() {
+        const count = messagesArea.querySelectorAll('.chat-msg').length;
+        $('msgCount').textContent = `${count} message${count !== 1 ? 's' : ''}`;
+    }
+
+    // === BROADCAST CHANNEL HANDLERS ===
+    function setupChannel(roomId) {
+        state.channel = new BroadcastChannel('CIPHER-' + roomId);
+        state.channel.onmessage = handleBroadcast;
+    }
+
+    async function handleBroadcast(event) {
+        const data = event.data;
+        if (data.userId === state.userId) return; // Ignore own messages
+
+        switch (data.type) {
+            case 'join': await handleUserJoin(data); break;
+            case 'welcome': handleWelcome(data); break;
+            case 'reject': handleReject(data); break;
+            case 'message': await handleChatMessage(data); break;
+            case 'typing': handleTypingBroadcast(data); break;
+            case 'leave': handleUserLeave(data); break;
+            case 'destroy': handleRemoteDestroy(data); break;
+        }
+    }
+
+    async function handleUserJoin(data) {
+        try {
+            const plaintext = await decrypt(data.challenge.ciphertext, data.challenge.iv, state.roomKey);
+            if (plaintext.startsWith('CIPHER-VERIFY-')) {
+                state.users.set(data.userId, { username: data.username, verified: true, joinedAt: data.timestamp });
+                updateParticipants();
+                addSystemMsg(`${data.username} joined the room (verified)`, 'shield-halved');
+                addAudit(`${data.username} verified & joined`, 'success');
+                showToast(`${data.username} joined — verified`, 'success');
+
+                // Send welcome
+                state.channel.postMessage({
+                    type: 'welcome',
+                    userId: state.userId,
+                    username: state.username,
+                    targetUserId: data.userId,
+                    timestamp: Date.now()
+                });
+            }
+        } catch (e) {
+            // Decryption failed — wrong password
+            state.channel.postMessage({
+                type: 'reject',
+                userId: state.userId,
+                targetUserId: data.userId,
+                timestamp: Date.now()
+            });
+            addAudit(`Unverified join attempt by "${data.username}"`, 'error');
+        }
+    }
+
+    function handleWelcome(data) {
+        if (data.targetUserId !== state.userId) return;
+        if (!state.users.has(data.userId)) {
+            state.users.set(data.userId, { username: data.username, verified: true, joinedAt: data.timestamp });
+            updateParticipants();
+            addSystemMsg(`${data.username} is in the room`, 'shield-halved');
+            addAudit(`Connected to ${data.username}`, 'success');
+            showToast(`${data.username} verified`, 'success');
+        }
+    }
+
+    function handleReject(data) {
+        if (data.targetUserId !== state.userId) return;
+        showToast('Room password mismatch — you are not verified', 'error');
+        addAudit('Password mismatch — rejected by peer', 'error');
+        addSystemMsg('Your password does not match the room password', 'triangle-exclamation');
+    }
+
+    async function handleChatMessage(data) {
+        try {
+            const plaintext = await decrypt(data.encrypted.ciphertext, data.encrypted.iv, state.roomKey);
+            const user = state.users.get(data.userId);
+            const username = user ? user.username : 'Unknown';
+
+            addChatMsg({
+                messageId: data.messageId,
+                userId: data.userId,
+                username,
+                text: plaintext,
+                timestamp: data.timestamp,
+                autoDestruct: data.autoDestruct,
+                destructTimer: data.destructTimer,
+                sent: false
+            });
+            addAudit(`Received encrypted message from ${username}`, 'info');
+        } catch (e) {
+            addAudit('Failed to decrypt a message (key mismatch?)', 'error');
+        }
+    }
+
+    function handleTypingBroadcast(data) {
+        const user = state.users.get(data.userId);
+        if (!user) return;
+        const el = typingIndicator;
+        el.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span> ${user.username} is typing...`;
+
+        if (state.typingTimers.has(data.userId)) clearTimeout(state.typingTimers.get(data.userId));
+        state.typingTimers.set(data.userId, setTimeout(() => {
+            el.innerHTML = '';
+            state.typingTimers.delete(data.userId);
+        }, 2000));
+    }
+
+    function handleUserLeave(data) {
+        const user = state.users.get(data.userId);
+        if (user) {
+            addSystemMsg(`${user.username} left the room`, 'right-from-bracket');
+            addAudit(`${user.username} disconnected`, 'warning');
+            state.users.delete(data.userId);
+            updateParticipants();
+        }
+    }
+
+    function handleRemoteDestroy(data) {
+        const el = document.getElementById(`msg-${data.messageId}`);
+        if (el) {
+            el.style.transition = 'opacity .4s, transform .4s';
+            el.style.opacity = '0';
+            el.style.transform = 'scale(0.9)';
+            setTimeout(() => {
+                const destroyed = document.createElement('div');
+                destroyed.className = 'msg-destroyed';
+                destroyed.innerHTML = '<i class="fas fa-fire"></i> Message auto-destroyed';
+                el.replaceWith(destroyed);
+            }, 400);
+        }
+    }
+
+    // === ROOM CREATION / JOIN ===
+    async function enterRoom() {
+        const username = $('usernameInput').value.trim();
+        const roomId = $('roomInput').value.trim();
+        const password = $('passwordInput').value;
+
+        if (!username) { showToast('Enter a username', 'warning'); return; }
+        if (!roomId) { showToast('Enter a room name', 'warning'); return; }
+        if (password.length < 4) { showToast('Password must be at least 4 characters', 'warning'); return; }
+
+        showToast('Deriving encryption key...', 'info');
+        addAudit('Deriving AES-256 key from password...', 'info');
+
+        try {
+            state.username = username;
+            state.roomId = roomId;
+            state.roomKey = await deriveKey(password, roomId);
+            state.fingerprint = await getKeyFingerprint(state.roomKey);
+            state.verifyCode = await getVerificationCode(password, roomId);
+            state.sessionStart = new Date();
+            state.users.clear();
+            state.messages = [];
+            state.encryptedCount = 0;
+
+            // Update UI
+            $('sidebarRoomName').textContent = roomId;
+            $('chatRoomName').textContent = roomId;
+            $('verifyCode').textContent = state.verifyCode;
+            $('keyFingerprint').textContent = state.fingerprint;
+            $('sessionStart').textContent = state.sessionStart.toLocaleString();
+            $('encryptedCount').textContent = '0';
+            messagesArea.innerHTML = '';
+
+            addSystemMsg('Secure session initialized — all messages are end-to-end encrypted', 'shield-halved');
+            addAudit('AES-256-GCM key derived successfully', 'success');
+            addAudit('Room key fingerprint: ' + state.fingerprint, 'info');
+
+            // Setup BroadcastChannel
+            setupChannel(roomId);
+            addAudit('Broadcast channel opened: CIPHER-' + roomId, 'info');
+
+            // Send join challenge (encrypted with room key)
+            const challengeText = 'CIPHER-VERIFY-' + Date.now() + '-' + crypto.randomUUID();
+            const challenge = await encrypt(challengeText, state.roomKey);
+            state.channel.postMessage({
+                type: 'join',
+                userId: state.userId,
+                username: state.username,
+                challenge,
+                timestamp: Date.now()
+            });
+            addAudit('Join challenge broadcast (encrypted)', 'info');
+
+            updateParticipants();
+            showScreen('chat');
+            showToast('Secure room established', 'success');
+            stopParticles();
+        } catch (e) {
+            showToast('Failed to initialize: ' + e.message, 'error');
+            addAudit('Key derivation failed: ' + e.message, 'error');
+        }
+    }
+
+    // === SEND MESSAGE ===
+    async function sendMessage() {
+        const text = msgInput.value.trim();
+        if (!text || !state.roomKey) return;
+
+        const messageId = crypto.randomUUID();
+        const autoDestruct = $('autoDestructCheck').checked;
+        const destructTimer = parseInt($('destructTimer').value);
+
+        try {
+            const encrypted = await encrypt(text, state.roomKey);
+            const payload = {
+                type: 'message',
+                userId: state.userId,
+                messageId,
+                encrypted,
+                autoDestruct,
+                destructTimer: autoDestruct ? destructTimer : 0,
+                timestamp: Date.now()
+            };
+            state.channel.postMessage(payload);
+
+            addChatMsg({
+                messageId,
+                userId: state.userId,
+                username: state.username,
+                text,
+                timestamp: payload.timestamp,
+                autoDestruct,
+                destructTimer: autoDestruct ? destructTimer : 0,
+                sent: true
+            });
+
+            addAudit('Message sent (AES-256-GCM encrypted)', 'success');
+            msgInput.value = '';
+            msgInput.style.height = 'auto';
+            sendBtn.disabled = true;
+        } catch (e) {
+            showToast('Encryption failed: ' + e.message, 'error');
+        }
+    }
+
+    // === LEAVE / PANIC ===
+    function leaveRoom() {
+        if (state.channel) {
+            state.channel.postMessage({ type: 'leave', userId: state.userId, timestamp: Date.now() });
+            state.channel.close();
+            state.channel = null;
+        }
+        state.roomKey = null;
+        state.users.clear();
+        state.messages = [];
+        msgInput.value = '';
+        showScreen('login');
+        initParticles();
+        showToast('You left the room — all local data cleared', 'info');
+    }
+
+    function panicWipe() {
+        if (state.channel) {
+            state.channel.postMessage({ type: 'leave', userId: state.userId, timestamp: Date.now() });
+            state.channel.close();
+        }
+        // Zero out everything
+        state.roomKey = null;
+        state.fingerprint = null;
+        state.verifyCode = null;
+        state.users.clear();
+        state.messages = [];
+        state.encryptedCount = 0;
+        auditLog.innerHTML = '';
+        messagesArea.innerHTML = '';
+        msgInput.value = '';
+        $('usernameInput').value = '';
+        $('roomInput').value = '';
+        $('passwordInput').value = '';
+        showScreen('login');
+        initParticles();
+        showToast('PANIC — All data wiped from memory', 'error');
+    }
+
+    // === PARTICLE BACKGROUND ===
+    let particles = [];
+
+    function initParticles() {
+        const canvas = $('bgCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        particles = Array.from({ length: 70 }, () => ({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: (Math.random() - 0.5) * 0.4,
+            size: Math.random() * 1.8 + 0.6
+        }));
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0,255,136,0.4)';
+                ctx.fill();
+            });
+
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 140) {
+                        ctx.beginPath();
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.strokeStyle = `rgba(0,255,136,${0.15 * (1 - dist / 140)})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            state.particleAnimId = requestAnimationFrame(animate);
+        }
+        animate();
+    }
+
+    function stopParticles() {
+        if (state.particleAnimId) cancelAnimationFrame(state.particleAnimId);
+    }
+
+    // === EVENT LISTENERS ===
+    function init() {
+        initParticles();
+
+        // Password strength
+        $('passwordInput').addEventListener('input', function() {
+            const s = getStrength(this.value);
+            const fill = $('strengthFill');
+            const pct = (s / 6) * 100;
+            const colors = ['#ff3356','#ff3356','#ffaa00','#ffaa00','#00ff88','#00ff88'];
+            fill.style.width = pct + '%';
+            fill.style.background = colors[Math.min(s, 5)];
+        });
+
+        // Room buttons
+        $('createBtn').addEventListener('click', enterRoom);
+        $('joinBtn').addEventListener('click', enterRoom);
+
+        // Enter key to send
+        msgInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+        });
+
+        // Enable/disable send button
+        msgInput.addEventListener('input', () => {
+            sendBtn.disabled = !msgInput.value.trim();
+            // Auto-grow
+            msgInput.style.height = 'auto';
+            msgInput.style.height = Math.min(msgInput.scrollHeight, 120) + 'px';
+
+            // Broadcast typing
+            if (state.channel && msgInput.value.trim()) {
+                state.channel.postMessage({ type: 'typing', userId: state.userId, timestamp: Date.now() });
+            }
+        });
+
+        // Send button
+        sendBtn.addEventListener('click', sendMessage);
+
+        // Leave & panic
+        $('leaveBtn').addEventListener('click', leaveRoom);
+        $('panicBtn').addEventListener('click', panicWipe);
+
+        // Resize canvas
+        window.addEventListener('resize', () => {
+            const canvas = $('bgCanvas');
+            if (canvas) { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        });
+
+        // Prevent data persistence — clear on unload
+        window.addEventListener('beforeunload', () => {
+            if (state.channel) {
+                state.channel.postMessage({ type: 'leave', userId: state.userId, timestamp: Date.now() });
+                state.channel.close();
+            }
+        });
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', e => {
+            if (e.ctrlKey && e.shiftKey && e.key === 'D') {
+                e.preventDefault();
+                const cb = $('autoDestructCheck');
+                cb.checked = !cb.checked;
+            }
+            if (e.ctrlKey && e.shiftKey && e.key === 'X') {
+                e.preventDefault();
+                if (state.roomKey) panicWipe();
+            }
+        });
+
+        // Allow Enter on login inputs
+        ['usernameInput','roomInput','passwordInput'].forEach(id => {
+            $(id).addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
+        });
+    }
+
+    init();
+    </script>
+</body>
+</html>

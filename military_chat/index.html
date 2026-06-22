@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="CIPHER — End-to-End Encrypted Peer-to-Peer Chat. Zero-knowledge. Open source.">
+    <meta name="theme-color" content="#060a10">
+    <title>CIPHER — End-to-End Encrypted Chat</title>
+
+    <!-- Tailwind (used sparingly for utility classes) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- PeerJS (free public broker for cross-device P2P) -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+    <!-- App stylesheet -->
+    <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+    <!-- ============ LOGIN SCREEN ============ -->
+    <div id="loginScreen">
+        <canvas id="bgCanvas" aria-hidden="true"></canvas>
+        <div class="login-card" role="dialog" aria-labelledby="appTitle">
+            <h1 id="appTitle">CIPHER</h1>
+            <p class="tagline">End-to-End Encrypted Peer-to-Peer Chat</p>
+
+            <form id="loginForm" autocomplete="off" novalidate>
+                <div class="field-group">
+                    <label for="usernameInput">Username</label>
+                    <input type="text" id="usernameInput" placeholder="Enter your identity"
+                           autocomplete="off" maxlength="24" required>
+                </div>
+
+                <div class="field-group">
+                    <label for="roomInput">Room Name</label>
+                    <input type="text" id="roomInput" placeholder="Create or join a room"
+                           autocomplete="off" maxlength="32" required>
+                </div>
+
+                <div class="field-group">
+                    <label for="passwordInput">Room Password</label>
+                    <input type="password" id="passwordInput"
+                           placeholder="Shared secret for this room (min 4 chars)"
+                           autocomplete="new-password" maxlength="64" required>
+                    <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+                </div>
+
+                <div class="btn-row">
+                    <button type="submit" class="btn btn-primary" id="enterBtn">
+                        <i class="fas fa-shield-halved"></i>&ensp;Enter Room
+                    </button>
+                </div>
+
+                <p class="hint-text" id="loginHint">
+                    <i class="fas fa-circle-info"></i>
+                    First to arrive becomes the host. Others join automatically.
+                </p>
+            </form>
+
+            <div class="security-badges">
+                <span class="security-badge"><i class="fas fa-check"></i> AES-256-GCM</span>
+                <span class="security-badge"><i class="fas fa-check"></i> PBKDF2</span>
+                <span class="security-badge"><i class="fas fa-check"></i> P2P</span>
+                <span class="security-badge"><i class="fas fa-check"></i> Zero-Knowledge</span>
+            </div>
+
+            <p class="no-store-note">
+                No data leaves your devices unencrypted. No server stores your messages.
+                Deploys to any static host (Netlify / GitHub Pages).
+            </p>
+        </div>
+    </div>
+
+    <!-- ============ CHAT SCREEN ============ -->
+    <div id="chatScreen" aria-hidden="true">
+        <!-- Sidebar -->
+        <aside class="sidebar" aria-label="Room info">
+            <div class="room-status">
+                <div class="lock-icon"><i class="fas fa-lock"></i></div>
+                <div class="room-info">
+                    <h3 id="sidebarRoomName">—</h3>
+                    <span id="sidebarSessionInfo">Connecting…</span>
+                </div>
+            </div>
+
+            <div class="verify-code-box">
+                <div class="label">Room Verification Code</div>
+                <div class="code" id="verifyCode">——</div>
+            </div>
+
+            <div class="connection-card" id="connectionCard">
+                <div class="conn-row">
+                    <span class="conn-label">Network</span>
+                    <span class="conn-value" id="connStatus">
+                        <i class="fas fa-circle-notch fa-spin"></i> Connecting
+                    </span>
+                </div>
+                <div class="conn-row">
+                    <span class="conn-label">My Peer ID</span>
+                    <span class="conn-value mono" id="myPeerId">—</span>
+                </div>
+                <div class="conn-row">
+                    <span class="conn-label">Role</span>
+                    <span class="conn-value" id="myRole">—</span>
+                </div>
+            </div>
+
+            <div class="participants-section">
+                <h4>Participants (<span id="participantCount">0</span>)</h4>
+                <div id="participantList"></div>
+            </div>
+
+            <div class="sidebar-actions">
+                <button class="btn-leave" id="leaveBtn" type="button">
+                    <i class="fas fa-arrow-right-from-bracket"></i>&ensp;Leave Room
+                </button>
+                <button class="btn-panic" id="panicBtn" type="button">
+                    <i class="fas fa-skull-crossbones"></i>&ensp;Panic — Wipe Everything
+                </button>
+            </div>
+        </aside>
+
+        <!-- Chat Area -->
+        <main class="chat-area" aria-label="Chat conversation">
+            <header class="chat-header">
+                <button class="mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Open menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <span class="room-title" id="chatRoomName">—</span>
+                <span class="e2e-badge"><i class="fas fa-lock"></i> End-to-End Encrypted</span>
+                <span class="msg-count" id="msgCount">0 messages</span>
+            </header>
+
+            <div class="messages-area" id="messagesArea" role="log" aria-live="polite"></div>
+
+            <div class="typing-indicator" id="typingIndicator" aria-live="polite"></div>
+
+            <!-- Transfer progress (shown while uploading a file) -->
+            <div class="transfer-bar hidden" id="transferBar">
+                <div class="transfer-info">
+                    <i class="fas fa-cloud-arrow-up"></i>
+                    <span id="transferText">Sending…</span>
+                </div>
+                <div class="transfer-progress"><div class="transfer-fill" id="transferFill"></div></div>
+                <button class="transfer-cancel" id="transferCancel" type="button" aria-label="Cancel transfer">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="input-area">
+                <div class="destruct-toggle" id="destructToggle">
+                    <label>
+                        <input type="checkbox" id="autoDestructCheck">
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </label>
+                    <span>Auto-Destruct</span>
+                    <select class="destruct-timer-select" id="destructTimer" aria-label="Auto-destruct timer">
+                        <option value="10">10s</option>
+                        <option value="30" selected>30s</option>
+                        <option value="60">60s</option>
+                        <option value="300">5m</option>
+                        <option value="900">15m</option>
+                    </select>
+                </div>
+
+                <div class="input-row">
+                    <button class="btn-icon" id="attachBtn" type="button" aria-label="Attach file" title="Attach file / image / video">
+                        <i class="fas fa-paperclip"></i>
+                    </button>
+                    <input type="file" id="fileInput" class="hidden" accept="image/*,video/*,audio/*,.pdf,.txt,.zip">
+                    <textarea class="msg-input" id="msgInput"
+                              placeholder="Type an encrypted message…  (Shift+Enter for new line)"
+                              rows="1" aria-label="Message input"></textarea>
+                    <button class="btn-send" id="sendBtn" type="button" disabled aria-label="Send message">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- Security Panel -->
+        <aside class="security-panel" aria-label="Security dashboard">
+            <h3><i class="fas fa-shield-halved"></i> Security Dashboard</h3>
+
+            <div class="sec-card">
+                <div class="sec-label">Encryption Cipher</div>
+                <div class="sec-value">AES-256-GCM</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Key Derivation</div>
+                <div class="sec-value">PBKDF2-SHA256 (100K iter.)</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Network</div>
+                <div class="sec-value">WebRTC P2P (PeerJS)</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Room Key Fingerprint</div>
+                <div class="sec-value" id="keyFingerprint">—</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Session Started</div>
+                <div class="sec-value dim" id="sessionStart">—</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Messages Encrypted</div>
+                <div class="sec-value" id="encryptedCount">0</div>
+            </div>
+            <div class="sec-card">
+                <div class="sec-label">Local Storage</div>
+                <div class="sec-value" style="color:var(--accent)">
+                    Encrypted IndexedDB
+                </div>
+            </div>
+
+            <div class="audit-log">
+                <h4><i class="fas fa-scroll"></i> Audit Log</h4>
+                <div id="auditLog"></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ============ IMAGE PREVIEW MODAL ============ -->
+    <div id="imagePreviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-content">
+            <header class="modal-header">
+                <h3 id="previewTitle">Send Image</h3>
+                <button class="modal-close" type="button" data-close aria-label="Close">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </header>
+            <div class="modal-body">
+                <img id="previewImage" alt="Preview">
+                <div class="preview-info">
+                    <span id="previewSize">— KB</span>
+                    <span id="previewDimensions">—</span>
+                </div>
+            </div>
+            <footer class="modal-footer">
+                <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+                <button class="btn btn-primary" id="confirmSendImage" type="button">
+                    <i class="fas fa-paper-plane"></i>&ensp;Send Encrypted
+                </button>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ============ MEDIA VIEWER MODAL ============ -->
+    <div id="mediaViewerModal" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-content media-viewer">
+            <header class="modal-header">
+                <h3 id="mediaViewerTitle">Media</h3>
+                <button class="modal-close" type="button" data-close aria-label="Close">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </header>
+            <div class="modal-body" id="mediaViewerBody"></div>
+            <footer class="modal-footer">
+                <button class="btn btn-secondary" id="downloadMediaBtn" type="button">
+                    <i class="fas fa-download"></i>&ensp;Download
+                </button>
+                <button class="btn btn-secondary" type="button" data-close>Close</button>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ============ TOAST CONTAINER ============ -->
+    <div id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+
+    <!-- ============ APP MODULES ============ -->
+    <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
